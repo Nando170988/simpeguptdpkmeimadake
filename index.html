@@ -1,701 +1,687 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { initializeApp } from 'firebase/app';
-import { 
-  getAuth, 
-  signInAnonymously, 
-  onAuthStateChanged,
-  signInWithCustomToken
-} from 'firebase/auth';
-import { 
-  getFirestore, 
-  collection, 
-  doc, 
-  setDoc, 
-  onSnapshot, 
-  addDoc, 
-  deleteDoc,
-  query,
-  where
-} from 'firebase/firestore';
-import { 
-  Users, 
-  GraduationCap, 
-  UsersRound, 
-  FileDown, 
-  LayoutDashboard, 
-  LogOut, 
-  Eye, 
-  EyeOff,
-  Plus,
-  Edit2,
-  Trash2,
-  AlertCircle,
-  CheckCircle2,
-  ChevronRight,
-  Printer,
-  Calendar,
-  ShieldCheck,
-  Building2
-} from 'lucide-react';
-
-// --- INITIALIZATION ---
-const firebaseConfig = JSON.parse(__firebase_config);
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const appId = typeof __app_id !== 'undefined' ? __app_id : 'pkm-eimadake-2025-v2';
-
-const ADMIN_PASS = "Nandoyohan17#";
-const STAFF_PASS = "pkmeimadakeok";
-
-const GOLONGAN_OPTIONS = [
-  "IV/e - Pembina Utama", "IV/d - Pembina Utama Madya", "IV/c - Pembina Utama Muda", 
-  "IV/b - Pembina Tk. I", "IV/a - Pembina", "III/d - Penata Tk. I", 
-  "III/c - Penata", "III/b - Penata Muda Tk. I", "III/a - Penata Muda",
-  "II/d - Pengatur Tk. I", "II/c - Pengatur", "II/b - Pengatur Muda Tk. I", 
-  "II/a - Pengatur Muda", "I/d - Juru Tk. I", "I/c - Juru", 
-  "I/b - Juru Muda Tk. I", "I/a - Juru Muda"
-];
-
-export default function App() {
-  const [user, setUser] = useState(null);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [loginRole, setLoginRole] = useState('Staff');
-  const [password, setPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [pegawai, setPegawai] = useState([]);
-  const [pelatihan, setPelatihan] = useState([]);
-  const [keluarga, setKeluarga] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  // --- AUTHENTICATION (RULE 3) ---
-  useEffect(() => {
-    const initAuth = async () => {
-      try {
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIM Kepegawaian Puskesmas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide-react/0.263.1/lucide-react.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
         }
-      } catch (err) { 
-        console.error("Auth System Error:", err); 
-      } finally {
-        setLoading(false);
-      }
-    };
-    initAuth();
-    const unsub = onAuthStateChanged(auth, u => {
-      setUser(u);
-    });
-    return () => unsub();
-  }, []);
 
-  // --- FIRESTORE SYNC (RULE 1 & 2) ---
-  useEffect(() => {
-    if (!user || !isLoggedIn) return;
-    
-    // Path: /artifacts/{appId}/public/data/{collection}
-    const pRef = collection(db, 'artifacts', appId, 'public', 'data', 'pegawai');
-    const dRef = collection(db, 'artifacts', appId, 'public', 'data', 'pelatihan');
-    const kRef = collection(db, 'artifacts', appId, 'public', 'data', 'keluarga');
+        .login-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+        }
 
-    const unsubP = onSnapshot(pRef, 
-      s => setPegawai(s.docs.map(d => ({id: d.id, ...d.data()}))),
-      e => console.error("Error fetching pegawai:", e)
-    );
-    const unsubD = onSnapshot(dRef, 
-      s => setPelatihan(s.docs.map(d => ({id: d.id, ...d.data()}))),
-      e => console.error("Error fetching pelatihan:", e)
-    );
-    const unsubK = onSnapshot(kRef, 
-      s => setKeluarga(s.docs.map(d => ({id: d.id, ...d.data()}))),
-      e => console.error("Error fetching keluarga:", e)
-    );
+        .sidebar-link.active {
+            background-color: #2563eb;
+            color: white;
+        }
 
-    return () => { unsubP(); unsubD(); unsubK(); };
-  }, [user, isLoggedIn]);
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background-color: #d1d5db;
+            border-radius: 10px;
+        }
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    if (loginRole === 'Admin' && password === ADMIN_PASS) {
-      setIsLoggedIn(true);
-    } else if (loginRole === 'Staff' && password === STAFF_PASS) {
-      setIsLoggedIn(true);
-    } else {
-      alert("Kata sandi salah!");
-    }
-  };
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white; }
+            .print-container { padding: 20px; width: 100%; }
+        }
 
-  const handleLogout = () => {
-    setIsLoggedIn(false);
-    setPassword('');
-    setActiveTab('dashboard');
-  };
+        .print-only { display: none; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
 
-  if (loading) return (
-    <div className="h-screen flex flex-col items-center justify-center bg-slate-50 gap-4">
-      <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-      <p className="font-bold text-slate-400 animate-pulse">MEMUAT SISTEM...</p>
+    <!-- Auth Guard / Login Page -->
+    <div id="login-screen" class="fixed inset-0 z-[100] flex items-center justify-center bg-blue-600 px-4">
+        <div class="login-card w-full max-w-md p-8 rounded-2xl shadow-2xl">
+            <div class="flex flex-col items-center mb-8 text-center">
+                <div class="flex gap-4 mb-4">
+                    <div class="w-16 h-16 bg-white rounded-full flex items-center justify-center shadow">
+                        <span class="text-xs font-bold text-blue-600">Logo Kab</span>
+                    </div>
+                    <div class="w-16 h-16 bg-white rounded-full flex items-center justify-center shadow">
+                        <span class="text-xs font-bold text-green-600">Logo PKM</span>
+                    </div>
+                </div>
+                <h1 class="text-2xl font-bold text-gray-800">SIM Kepegawaian Puskesmas</h1>
+                <p class="text-gray-500">Silakan login untuk mengakses sistem</p>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Jenis User</label>
+                    <select id="login-user-type" class="mt-1 block w-full px-4 py-2 bg-white border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 outline-none transition-all">
+                        <option value="admin">Admin (Nandoyohan17#)</option>
+                        <option value="staff">Staff (pkmeimadakeok)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Password</label>
+                    <div class="relative mt-1">
+                        <input type="password" id="login-password" placeholder="Masukkan password" class="block w-full px-4 py-2 bg-white border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 outline-none transition-all">
+                        <button onclick="togglePasswordVisibility()" class="absolute right-3 top-2.5 text-gray-400 hover:text-blue-600">
+                            <span id="eye-icon">👁️</span>
+                        </button>
+                    </div>
+                </div>
+                <button onclick="handleLogin()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg shadow-lg transform active:scale-95 transition-all mt-4">
+                    Login
+                </button>
+                <div id="login-error" class="hidden text-red-500 text-sm text-center font-medium mt-2">
+                    Password salah! Silakan coba lagi.
+                </div>
+            </div>
+        </div>
     </div>
-  );
 
-  if (!isLoggedIn) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 flex items-center justify-center p-4">
-        <div className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-500">
-          <div className="bg-gradient-to-br from-emerald-600 to-teal-800 p-12 text-center text-white relative">
-            <div className="w-20 h-20 bg-white/20 rounded-3xl mx-auto mb-6 flex items-center justify-center backdrop-blur-md border border-white/30">
-              <ShieldCheck size={40} className="text-white" />
+    <!-- Main App Layout -->
+    <div id="main-app" class="hidden">
+        <!-- Sidebar -->
+        <aside class="fixed left-0 top-0 h-full w-64 bg-white border-r border-gray-200 z-50 transition-all duration-300 hidden md:block">
+            <div class="p-6">
+                <div class="flex items-center gap-3 mb-8">
+                    <div class="w-8 h-8 bg-blue-600 rounded flex items-center justify-center text-white font-bold">P</div>
+                    <span class="font-bold text-lg tracking-tight text-gray-800">SIM-PKM</span>
+                </div>
+                <nav class="space-y-1">
+                    <button onclick="switchTab('dashboard')" class="sidebar-link w-full flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100 transition-all active" id="btn-dashboard">
+                        📊 <span>Dashboard</span>
+                    </button>
+                    <button onclick="switchTab('pegawai')" class="sidebar-link w-full flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100 transition-all" id="btn-pegawai">
+                        👥 <span>Data Pegawai</span>
+                    </button>
+                    <button onclick="switchTab('pelatihan')" class="sidebar-link w-full flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100 transition-all" id="btn-pelatihan">
+                        🎓 <span>Data Pelatihan</span>
+                    </button>
+                    <button onclick="switchTab('keluarga')" class="sidebar-link w-full flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100 transition-all" id="btn-keluarga">
+                        🏠 <span>Data Keluarga</span>
+                    </button>
+                    <button onclick="switchTab('ekspor')" class="sidebar-link w-full flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100 transition-all" id="btn-ekspor">
+                        💾 <span>Ekspor / Impor</span>
+                    </button>
+                </nav>
             </div>
-            <h1 className="text-3xl font-black tracking-tight leading-none">SIMPEG</h1>
-            <p className="text-emerald-100 text-[10px] mt-2 font-bold uppercase tracking-[0.3em] opacity-80">Puskesmas Eimadake</p>
-          </div>
-          <form onSubmit={handleLogin} className="p-10 space-y-6">
-            <div>
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Otoritas Akses</label>
-              <select 
-                value={loginRole} 
-                onChange={e => setLoginRole(e.target.value)}
-                className="w-full mt-2 p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-emerald-500 outline-none font-bold text-slate-700 transition-all"
-              >
-                <option value="Staff">Staff (Multi-User)</option>
-                <option value="Admin">Administrator</option>
-              </select>
+            <div class="absolute bottom-0 w-full p-4 border-t">
+                <button onclick="handleLogout()" class="w-full flex items-center justify-center gap-2 py-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                    🚪 <span>Log Out</span>
+                </button>
             </div>
-            <div className="relative">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Kata Sandi</label>
-              <input 
-                type={showPass ? "text" : "password"}
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                className="w-full mt-2 p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-emerald-500 outline-none font-bold pr-14"
-                placeholder="••••••••"
-              />
-              <button 
-                type="button" 
-                onClick={() => setShowPass(!showPass)}
-                className="absolute right-4 top-11 text-slate-300 hover:text-emerald-600 transition"
-              >
-                {showPass ? <EyeOff size={22} /> : <Eye size={22} />}
-              </button>
-            </div>
-            <button className="w-full bg-slate-900 hover:bg-emerald-600 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95">
-              Masuk Sekarang
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
+        </aside>
 
-  return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col md:flex-row font-sans text-slate-900">
-      {/* Sidebar */}
-      <aside className="w-full md:w-80 bg-white border-r border-slate-200 flex flex-col z-30 shadow-sm">
-        <div className="p-10 border-b border-slate-50 flex items-center gap-4">
-          <div className="bg-gradient-to-tr from-emerald-500 to-teal-600 p-3 rounded-2xl text-white shadow-lg shadow-emerald-500/20">
-            <Building2 size={24} />
-          </div>
-          <div>
-            <h2 className="font-black text-slate-900 tracking-tighter text-xl leading-none">EIMADAKE</h2>
-            <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest mt-1">Sistem Kepegawaian</p>
-          </div>
-        </div>
-
-        <nav className="flex-1 p-6 space-y-2 overflow-y-auto">
-          <SidebarLink id="dashboard" icon={<LayoutDashboard size={20}/>} label="Dashboard" active={activeTab} set={setActiveTab} color="emerald" />
-          <SidebarLink id="pegawai" icon={<Users size={20}/>} label="Data Pegawai" active={activeTab} set={setActiveTab} color="violet" />
-          <SidebarLink id="pelatihan" icon={<GraduationCap size={20}/>} label="Data Pelatihan" active={activeTab} set={setActiveTab} color="amber" />
-          <SidebarLink id="keluarga" icon={<UsersRound size={20}/>} label="Data Keluarga" active={activeTab} set={setActiveTab} color="rose" />
-          <SidebarLink id="export" icon={<FileDown size={20}/>} label="Export & Import" active={activeTab} set={setActiveTab} color="indigo" />
-        </nav>
-
-        <div className="p-6 bg-slate-50 m-6 rounded-[2rem] border border-slate-100">
-          <div className="flex items-center gap-4 mb-5">
-            <div className="w-12 h-12 bg-white rounded-2xl shadow-sm flex items-center justify-center font-black text-emerald-600 text-lg border border-slate-100">
-              {loginRole[0]}
+        <!-- Top Header Mobile -->
+        <header class="md:ml-64 bg-white border-b border-gray-200 px-6 py-4 flex justify-between items-center sticky top-0 z-40">
+            <div class="flex items-center gap-4">
+                <button class="md:hidden text-gray-600">☰</button>
+                <h2 id="current-page-title" class="text-xl font-bold text-gray-800">Dashboard</h2>
             </div>
-            <div className="overflow-hidden">
-              <p className="text-[10px] font-black uppercase text-slate-800 truncate">{loginRole}</p>
-              <p className="text-[9px] text-emerald-500 font-bold uppercase tracking-tighter">Otoritas Aktif</p>
+            <div class="flex items-center gap-4">
+                <div class="text-right">
+                    <p id="display-name" class="text-sm font-semibold text-gray-900">User Name</p>
+                    <p id="display-role" class="text-xs text-gray-500 uppercase">Admin</p>
+                </div>
+                <div class="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 font-bold">
+                    U
+                </div>
             </div>
-          </div>
-          <button 
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 py-3 bg-white text-rose-500 rounded-xl text-[10px] font-black uppercase border border-rose-100 hover:bg-rose-500 hover:text-white transition-all shadow-sm"
-          >
-            <LogOut size={14} /> Log Out
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden">
-        <header className="h-24 bg-white/80 backdrop-blur-md border-b border-slate-200 px-10 flex items-center justify-between shrink-0">
-          <h2 className="font-black text-slate-400 uppercase tracking-[0.3em] text-[10px]">
-            Portal Layanan / {activeTab.replace('_', ' ')}
-          </h2>
-          <div className="flex items-center gap-6">
-             <div className="text-right">
-                <p className="text-xs font-black text-slate-800 uppercase">Puskesmas Eimadake</p>
-                <p className="text-[10px] font-bold text-slate-400">Kabupaten Sabu Raijua, NTT</p>
-             </div>
-             <div className="h-10 w-px bg-slate-200 hidden sm:block"></div>
-             <div className="hidden sm:flex flex-col text-right">
-                <p className="text-[10px] font-black text-emerald-600 uppercase">{new Date().toLocaleDateString('id-ID', { weekday: 'long' })}</p>
-                <p className="text-[10px] font-bold text-slate-400 uppercase">{new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}</p>
-             </div>
-          </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-8 md:p-12 scrollbar-hide">
-          {activeTab === 'dashboard' && <Dashboard pegawai={pegawai} />}
-          {activeTab === 'pegawai' && <PegawaiManager pegawai={pegawai} role={loginRole} />}
-          {activeTab === 'pelatihan' && <PelatihanManager pegawai={pegawai} pelatihan={pelatihan} role={loginRole} />}
-          {activeTab === 'keluarga' && <KeluargaManager pegawai={pegawai} keluarga={keluarga} role={loginRole} />}
-          {activeTab === 'export' && <ExportManager data={{pegawai, pelatihan, keluarga}} />}
-        </div>
-      </main>
-    </div>
-  );
-}
-
-// --- SUB-COMPONENTS (DASHBOARD) ---
-function Dashboard({ pegawai }) {
-  const stats = useMemo(() => {
-    const today = new Date();
-    const nextMonth = new Date(new Date().setMonth(today.getMonth() + 1));
-    
-    return {
-      pns: pegawai.filter(p => p.status === 'PNS').length,
-      pppk: pegawai.filter(p => p.status === 'PPPK').length,
-      kontrak: pegawai.filter(p => p.status === 'Kontrak').length,
-      expiredSIP: pegawai.filter(p => p.tglSIP && new Date(p.tglSIP) < today).length,
-      kgbNext: pegawai.filter(p => {
-        if (!p.tglKGB) return false;
-        const d = new Date(p.tglKGB);
-        return d > today && d <= nextMonth;
-      }).length
-    };
-  }, [pegawai]);
-
-  return (
-    <div className="space-y-10 animate-in fade-in slide-in-from-bottom-6 duration-700">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard label="Pegawai Aktif" value={pegawai.length} icon={<Users />} gradient="from-indigo-500 to-blue-600" />
-        <StatCard label="Total PNS" value={stats.pns} icon={<CheckCircle2 />} gradient="from-emerald-500 to-teal-600" />
-        <StatCard label="Total PPPK" value={stats.pppk} icon={<CheckCircle2 />} gradient="from-violet-500 to-purple-600" />
-        <StatCard label="Total Kontrak" value={stats.kontrak} icon={<CheckCircle2 />} gradient="from-slate-700 to-slate-900" />
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div className="bg-white p-10 rounded-[3rem] shadow-sm border border-slate-100 group hover:shadow-xl transition-all duration-500 border-b-4 border-b-rose-500">
-          <div className="flex items-center gap-5 mb-8">
-            <div className="p-4 bg-rose-50 text-rose-500 rounded-3xl group-hover:bg-rose-500 group-hover:text-white transition-all">
-              <AlertCircle size={28} />
-            </div>
-            <div>
-              <h3 className="font-black text-slate-800 uppercase text-xs tracking-widest">SIP Kadaluarsa</h3>
-              <p className="text-[10px] text-slate-400 font-bold mt-1">Perlu pembaruan dokumen profesi</p>
-            </div>
-          </div>
-          <p className="text-7xl font-black text-slate-900 tracking-tighter">{stats.expiredSIP}</p>
-          <div className="mt-8 pt-8 border-t border-slate-50 flex justify-between items-center">
-            <span className="text-[10px] font-black uppercase text-rose-500">Peringatan Kritis</span>
-            <ChevronRight className="text-slate-300" />
-          </div>
-        </div>
-
-        <div className="bg-white p-10 rounded-[3rem] shadow-sm border border-slate-100 group hover:shadow-xl transition-all duration-500 border-b-4 border-b-amber-500">
-          <div className="flex items-center gap-5 mb-8">
-            <div className="p-4 bg-amber-50 text-amber-500 rounded-3xl group-hover:bg-amber-500 group-hover:text-white transition-all">
-              <Calendar size={28} />
-            </div>
-            <div>
-              <h3 className="font-black text-slate-800 uppercase text-xs tracking-widest">KGB Bulan Depan</h3>
-              <p className="text-[10px] text-slate-400 font-bold mt-1">Kenaikan Gaji Berkala (H-30)</p>
-            </div>
-          </div>
-          <p className="text-7xl font-black text-slate-900 tracking-tighter">{stats.kgbNext}</p>
-          <div className="mt-8 pt-8 border-t border-slate-50 flex justify-between items-center">
-            <span className="text-[10px] font-black uppercase text-amber-500">Estimasi Berkas</span>
-            <ChevronRight className="text-slate-300" />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// --- PEGAWAI MANAGER ---
-function PegawaiManager({ pegawai, role }) {
-  const [showForm, setShowForm] = useState(false);
-  const [formData, setFormData] = useState({
-    nama: '', nip: '', nik: '', status: 'PNS', pangkat: 'III/a - Penata Muda', 
-    jabatan: '', tmtJabatan: '', alamat: '', wa: '', 
-    str: '', tglSTR: '', seumurHidupSTR: false,
-    sip: '', tglSIP: '', tglKGB: ''
-  });
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    try {
-      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'pegawai'), formData);
-      setShowForm(false);
-      setFormData({nama: '', nip: '', nik: '', status: 'PNS', pangkat: 'III/a - Penata Muda', jabatan: '', tmtJabatan: '', alamat: '', wa: '', str: '', tglSTR: '', seumurHidupSTR: false, sip: '', tglSIP: '', tglKGB: ''});
-    } catch (err) { alert("Gagal menyimpan: " + err.message); }
-  };
-
-  return (
-    <div className="space-y-10 animate-in fade-in duration-700">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
-        <div>
-          <h2 className="text-3xl font-black text-slate-900 tracking-tight">Data Pegawai</h2>
-          <p className="text-[10px] font-black text-violet-500 mt-2 uppercase tracking-[0.2em]">Manajemen Profil & Kepangkatan</p>
-        </div>
-        <button 
-          onClick={() => setShowForm(!showForm)}
-          className="bg-slate-900 text-white px-8 py-4 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest flex items-center gap-3 shadow-2xl hover:bg-violet-600 transition-all active:scale-95"
-        >
-          {showForm ? "Tutup Formulir" : <><Plus size={18}/> Tambah Pegawai</>}
-        </button>
-      </div>
-
-      {showForm && (
-        <div className="bg-white p-12 rounded-[3.5rem] border border-slate-100 shadow-2xl space-y-10 animate-in slide-in-from-top-4 duration-500">
-          <div className="flex items-center gap-4 border-b border-slate-50 pb-6">
-            <div className="w-2 h-8 bg-violet-500 rounded-full"></div>
-            <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest">Input Biodata Baru</h3>
-          </div>
-          <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <Field label="Nama Lengkap" value={formData.nama} onChange={v => setFormData({...formData, nama: v})} required />
-            <Field label="NIP" value={formData.nip} onChange={v => setFormData({...formData, nip: v})} />
-            <Field label="NIK" value={formData.nik} onChange={v => setFormData({...formData, nik: v})} required />
+        <!-- Content Area -->
+        <main class="md:ml-64 p-6 min-h-[calc(100vh-73px)]">
             
-            <SelectField label="Status Pegawai" value={formData.status} options={["PNS", "PPPK", "Kontrak"]} onChange={v => setFormData({...formData, status: v})} />
-            <SelectField label="Pangkat / Golongan" value={formData.pangkat} options={GOLONGAN_OPTIONS} onChange={v => setFormData({...formData, pangkat: v})} />
-            
-            <Field label="Jabatan" value={formData.jabatan} onChange={v => setFormData({...formData, jabatan: v})} required />
-            <Field label="TMT Jabatan" type="date" value={formData.tmtJabatan} onChange={v => setFormData({...formData, tmtJabatan: v})} />
-            <Field label="Nomor WA" value={formData.wa} onChange={v => setFormData({...formData, wa: v})} placeholder="08..." />
-            
-            <div className="md:col-span-2">
-              <Field label="Alamat Lengkap" value={formData.alamat} onChange={v => setFormData({...formData, alamat: v})} />
-            </div>
-
-            <div className="lg:col-span-3 bg-slate-50/50 p-10 rounded-[2.5rem] grid grid-cols-1 md:grid-cols-3 gap-8 border border-slate-100">
-              <div className="space-y-4">
-                <Field label="No. STR" value={formData.str} onChange={v => setFormData({...formData, str: v})} />
-                <div className="flex items-center gap-3 ml-1">
-                  <input type="checkbox" id="str_life" checked={formData.seumurHidupSTR} onChange={e => setFormData({...formData, seumurHidupSTR: e.target.checked})} className="w-5 h-5 rounded-lg border-slate-200 text-violet-600 focus:ring-violet-500" />
-                  <label htmlFor="str_life" className="text-[10px] font-black text-slate-500 uppercase">STR Seumur Hidup</label>
+            <!-- Dashboard Tab -->
+            <div id="tab-dashboard" class="tab-content">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <p class="text-sm text-gray-500 font-medium uppercase">Total Pegawai</p>
+                        <h3 id="stat-total" class="text-3xl font-bold text-gray-900 mt-1">0</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <p class="text-sm text-gray-500 font-medium uppercase">SIP Expired</p>
+                        <h3 id="stat-expired" class="text-3xl font-bold text-red-600 mt-1">0</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <p class="text-sm text-gray-500 font-medium uppercase">Naik Gaji (1 Bln)</p>
+                        <h3 id="stat-gaji" class="text-3xl font-bold text-yellow-600 mt-1">0</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <p class="text-sm text-gray-500 font-medium uppercase">Status Aktif</p>
+                        <h3 class="text-3xl font-bold text-green-600 mt-1">100%</h3>
+                    </div>
                 </div>
-                {!formData.seumurHidupSTR && <Field label="Masa Aktif STR" type="date" value={formData.tglSTR} onChange={v => setFormData({...formData, tglSTR: v})} />}
-              </div>
-              <div className="space-y-4">
-                <Field label="No. SIP" value={formData.sip} onChange={v => setFormData({...formData, sip: v})} />
-                <Field label="Masa Aktif SIP" type="date" value={formData.tglSIP} onChange={v => setFormData({...formData, tglSIP: v})} />
-              </div>
-              <Field label="Tgl Kenaikan Gaji Berkala" type="date" value={formData.tglKGB} onChange={v => setFormData({...formData, tglKGB: v})} />
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div class="bg-white p-6 rounded-xl shadow-sm">
+                        <h4 class="font-bold text-gray-800 mb-4">Pegawai per Status</h4>
+                        <canvas id="chartStatus" height="200"></canvas>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm">
+                        <h4 class="font-bold text-gray-800 mb-4">Peringatan Kenaikan Gaji Berkala</h4>
+                        <div id="list-notifikasi-gaji" class="space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar">
+                            <p class="text-gray-400 text-center py-4">Tidak ada data</p>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <div className="lg:col-span-3 pt-6 flex flex-col sm:flex-row gap-4">
-              <button type="submit" className="flex-1 bg-violet-600 text-white py-5 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest shadow-xl shadow-violet-500/20 hover:bg-slate-900 transition-all">Simpan Database</button>
-              <button type="button" onClick={() => setShowForm(false)} className="px-12 bg-white text-slate-400 py-5 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest border border-slate-100 hover:bg-rose-50 hover:text-rose-500 transition-all">Batal</button>
+            <!-- Pegawai Tab -->
+            <div id="tab-pegawai" class="tab-content hidden">
+                <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-6 border-b border-gray-100 flex flex-wrap justify-between items-center gap-4">
+                        <h4 class="font-bold text-gray-800">Daftar Pegawai</h4>
+                        <div class="flex gap-2">
+                            <input type="text" placeholder="Cari NIP/Nama..." class="px-4 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                            <button onclick="openModal('pegawai')" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+                                + Tambah Pegawai
+                            </button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
+                                <tr>
+                                    <th class="px-6 py-4 font-semibold">Nama / NIP</th>
+                                    <th class="px-6 py-4 font-semibold">Jabatan / TMT</th>
+                                    <th class="px-6 py-4 font-semibold">Pangkat</th>
+                                    <th class="px-6 py-4 font-semibold">STR / SIP</th>
+                                    <th class="px-6 py-4 font-semibold">HP/WA</th>
+                                    <th class="px-6 py-4 font-semibold">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-pegawai-body" class="divide-y divide-gray-100 text-sm">
+                                <!-- Data will be loaded here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
-          </form>
+
+            <!-- Pelatihan Tab -->
+            <div id="tab-pelatihan" class="tab-content hidden">
+                 <div class="bg-white rounded-xl shadow-sm p-6 text-center text-gray-500">
+                    Menu Pelatihan & Diklat sedang dimuat...
+                 </div>
+            </div>
+
+            <!-- Keluarga Tab -->
+            <div id="tab-keluarga" class="tab-content hidden">
+                <div class="bg-white rounded-xl shadow-sm p-6 text-center text-gray-500">
+                    Menu Data Keluarga sedang dimuat...
+                 </div>
+            </div>
+
+            <!-- Ekspor/Impor Tab -->
+            <div id="tab-ekspor" class="tab-content hidden">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-sm">
+                        <h4 class="font-bold text-lg mb-4">Export Data (Siap Cetak A4)</h4>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Kategori Cetak</label>
+                                <select id="export-category" class="w-full p-2 border rounded-lg outline-none">
+                                    <option value="all">Semua Pegawai (Kolektif)</option>
+                                    <option value="pns">Pegawai PNS</option>
+                                    <option value="pppk">Pegawai PPPK</option>
+                                    <option value="kontrak">Pegawai Kontrak</option>
+                                </select>
+                            </div>
+                            <button onclick="exportToPDF()" class="w-full bg-green-600 hover:bg-green-700 text-white py-2 rounded-lg font-medium flex items-center justify-center gap-2">
+                                🖨️ Cetak Laporan A4
+                            </button>
+                            <button onclick="exportToExcel()" class="w-full bg-blue-100 hover:bg-blue-200 text-blue-700 py-2 rounded-lg font-medium">
+                                📊 Export Excel (.xlsx)
+                            </button>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm">
+                        <h4 class="font-bold text-lg mb-4">Import Update Data</h4>
+                        <div class="border-2 border-dashed border-gray-200 rounded-lg p-8 text-center">
+                            <p class="text-sm text-gray-500 mb-4">Upload file excel untuk update database secara massal</p>
+                            <input type="file" id="import-file" class="hidden">
+                            <label for="import-file" class="cursor-pointer inline-block bg-gray-800 text-white px-6 py-2 rounded-lg text-sm hover:bg-black transition-all">
+                                Pilih File (.xlsx)
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div id="modal-container" class="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center hidden p-4">
+        <div class="bg-white w-full max-w-2xl max-h-[90vh] rounded-2xl overflow-hidden shadow-2xl flex flex-col">
+            <div class="p-6 border-b flex justify-between items-center bg-gray-50">
+                <h3 id="modal-title" class="font-bold text-xl text-gray-800">Form Data</h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-red-500 text-2xl">&times;</button>
+            </div>
+            <div class="p-6 overflow-y-auto custom-scrollbar flex-1" id="modal-form-content">
+                <!-- Dynamic Form for Pegawai -->
+                <form id="form-pegawai" class="space-y-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-gray-500 uppercase">Nama Lengkap</label>
+                        <input type="text" name="nama" class="w-full p-2 border rounded focus:ring-2 focus:ring-blue-500 outline-none" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">NIP</label>
+                        <input type="text" name="nip" class="w-full p-2 border rounded outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">NIK</label>
+                        <input type="text" name="nik" class="w-full p-2 border rounded outline-none" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">Pangkat/Golongan</label>
+                        <select name="pangkat" class="w-full p-2 border rounded outline-none">
+                            <option value="IV/e">IV/e - Pembina Utama</option>
+                            <option value="IV/d">IV/d - Pembina Utama Madya</option>
+                            <option value="IV/c">IV/c - Pembina Utama Muda</option>
+                            <option value="IV/b">IV/b - Pembina Tingkat I</option>
+                            <option value="IV/a">IV/a - Pembina</option>
+                            <option value="III/d">III/d - Penata Tingkat I</option>
+                            <option value="III/c">III/c - Penata</option>
+                            <option value="III/b">III/b - Penata Muda Tingkat I</option>
+                            <option value="III/a">III/a - Penata Muda</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">Jabatan</label>
+                        <input type="text" name="jabatan" class="w-full p-2 border rounded outline-none" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">TMT Jabatan</label>
+                        <input type="date" name="tmt_jabatan" class="w-full p-2 border rounded outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">No. STR</label>
+                        <input type="text" name="str" class="w-full p-2 border rounded outline-none">
+                    </div>
+                    <div>
+                        <label class="flex items-center gap-2 mb-1">
+                            <span class="block text-xs font-bold text-gray-500 uppercase">Masa Aktif STR</span>
+                            <input type="checkbox" onchange="toggleSTR(this)" name="str_seumur_hidup" class="w-4 h-4">
+                            <span class="text-[10px] text-blue-600">Seumur Hidup</span>
+                        </label>
+                        <input type="date" name="str_expired" id="input-str-exp" class="w-full p-2 border rounded outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">No. SIP</label>
+                        <input type="text" name="sip" class="w-full p-2 border rounded outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">Masa Aktif SIP</label>
+                        <input type="date" name="sip_expired" class="w-full p-2 border rounded outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">Status Pegawai</label>
+                        <select name="status" class="w-full p-2 border rounded outline-none">
+                            <option value="PNS">PNS</option>
+                            <option value="PPPK">PPPK</option>
+                            <option value="KONTRAK">KONTRAK</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">Jenis Kelamin</label>
+                        <select name="jk" class="w-full p-2 border rounded outline-none">
+                            <option value="L">Laki-laki</option>
+                            <option value="P">Perempuan</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">Nomor HP/WA</label>
+                        <input type="text" name="wa" class="w-full p-2 border rounded outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase">Naik Gaji Berikutnya</label>
+                        <input type="date" name="tgl_kgb" class="w-full p-2 border rounded outline-none">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-gray-500 uppercase">Alamat</label>
+                        <textarea name="alamat" class="w-full p-2 border rounded outline-none h-20"></textarea>
+                    </div>
+                    <div class="md:col-span-2 pt-4">
+                        <button type="button" onclick="savePegawai()" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition-all">SIMPAN DATA PEGAWAI</button>
+                    </div>
+                </form>
+            </div>
         </div>
-      )}
+    </div>
 
-      <div className="bg-white rounded-[3.5rem] border border-slate-100 overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="bg-slate-50/30 border-b border-slate-100">
-              <tr>
-                <th className="px-10 py-8 font-black text-slate-400 uppercase text-[9px] tracking-[0.2em]">Identitas Pegawai</th>
-                <th className="px-10 py-8 font-black text-slate-400 uppercase text-[9px] tracking-[0.2em]">Posisi & Gol</th>
-                <th className="px-10 py-8 font-black text-slate-400 uppercase text-[9px] tracking-[0.2em]">Lisensi Profesi</th>
-                <th className="px-10 py-8 font-black text-slate-400 uppercase text-[9px] tracking-[0.2em] text-right">Opsi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {pegawai.map(p => (
-                <tr key={p.id} className="hover:bg-violet-50/30 transition-all group">
-                  <td className="px-10 py-7">
-                    <div className="font-black text-slate-900 uppercase text-xs tracking-tight">{p.nama}</div>
-                    <div className="text-[10px] font-bold text-slate-400 mt-1 uppercase">NIK: {p.nik}</div>
-                  </td>
-                  <td className="px-10 py-7">
-                    <div className="font-bold text-slate-700 text-xs">{p.jabatan}</div>
-                    <div className="text-[9px] font-black text-violet-600 uppercase mt-1 bg-violet-50 inline-block px-2 py-0.5 rounded-full">{p.pangkat}</div>
-                  </td>
-                  <td className="px-10 py-7">
-                    <div className={`text-[10px] font-black uppercase ${new Date(p.tglSIP) < new Date() ? 'text-rose-500' : 'text-emerald-600'}`}>
-                      SIP: {p.tglSIP || 'N/A'}
+    <!-- Print Preview Structure (Invisible by default) -->
+    <div id="print-area" class="print-only">
+        <div class="print-container">
+            <div class="flex justify-between items-center border-b-2 border-black pb-4 mb-6">
+                <div class="w-16 h-16 bg-gray-200 flex items-center justify-center">LOGO</div>
+                <div class="text-center">
+                    <h1 class="text-xl font-bold uppercase">Laporan Kepegawaian</h1>
+                    <h2 class="text-lg font-bold uppercase">Puskesmas Kabupaten XYZ</h2>
+                    <p class="text-sm">Jln. Contoh Raya No. 123, Indonesia</p>
+                </div>
+                <div class="w-16 h-16 bg-gray-200 flex items-center justify-center">PKM</div>
+            </div>
+            <table class="w-full border-collapse border border-black text-[10pt]">
+                <thead id="print-table-head"></thead>
+                <tbody id="print-table-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // --- Global State ---
+        let db = {
+            pegawai: [],
+            pelatihan: [],
+            keluarga: [],
+            user: null
+        };
+
+        const CREDENTIALS = {
+            admin: { pass: "Nandoyohan17#", role: "admin" },
+            staff: { pass: "pkmeimadakeok", role: "staff" }
+        };
+
+        // --- Auth Logic ---
+        function togglePasswordVisibility() {
+            const input = document.getElementById('login-password');
+            const icon = document.getElementById('eye-icon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.innerText = '🙈';
+            } else {
+                input.type = 'password';
+                icon.innerText = '👁️';
+            }
+        }
+
+        function handleLogin() {
+            const type = document.getElementById('login-user-type').value;
+            const pass = document.getElementById('login-password').value;
+            const error = document.getElementById('login-error');
+
+            if (pass === CREDENTIALS[type].pass) {
+                db.user = { type: type, role: CREDENTIALS[type].role };
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('main-app').classList.remove('hidden');
+                
+                document.getElementById('display-name').innerText = type.toUpperCase();
+                document.getElementById('display-role').innerText = db.user.role;
+                
+                initDashboard();
+                loadDataFromStorage();
+            } else {
+                error.classList.remove('hidden');
+            }
+        }
+
+        function handleLogout() {
+            db.user = null;
+            document.getElementById('login-screen').classList.remove('hidden');
+            document.getElementById('main-app').classList.add('hidden');
+            document.getElementById('login-password').value = '';
+        }
+
+        // --- Tabs / Navigation ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.sidebar-link').forEach(el => el.classList.remove('active'));
+            
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            document.getElementById(`btn-${tabId}`).classList.add('active');
+            
+            const titles = {
+                dashboard: "Dashboard",
+                pegawai: "Manajemen Pegawai",
+                pelatihan: "Riwayat Pelatihan",
+                keluarga: "Data Keluarga",
+                ekspor: "Ekspor & Impor Data"
+            };
+            document.getElementById('current-page-title').innerText = titles[tabId];
+            
+            if (tabId === 'dashboard') updateDashboardStats();
+            if (tabId === 'pegawai') renderPegawaiTable();
+        }
+
+        // --- Modal Logic ---
+        function openModal(type) {
+            document.getElementById('modal-container').classList.remove('hidden');
+            document.getElementById('modal-title').innerText = type === 'pegawai' ? "Tambah/Edit Pegawai" : "Form Data";
+        }
+
+        function closeModal() {
+            document.getElementById('modal-container').classList.add('hidden');
+        }
+
+        function toggleSTR(checkbox) {
+            const dateInput = document.getElementById('input-str-exp');
+            if(checkbox.checked) {
+                dateInput.value = "";
+                dateInput.disabled = true;
+                dateInput.classList.add('bg-gray-100');
+            } else {
+                dateInput.disabled = false;
+                dateInput.classList.remove('bg-gray-100');
+            }
+        }
+
+        // --- Data Handling ---
+        function loadDataFromStorage() {
+            const saved = localStorage.getItem('pkm_db');
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                db.pegawai = parsed.pegawai || [];
+                db.pelatihan = parsed.pelatihan || [];
+                db.keluarga = parsed.keluarga || [];
+            }
+            updateDashboardStats();
+        }
+
+        function saveDataToStorage() {
+            localStorage.setItem('pkm_db', JSON.stringify({
+                pegawai: db.pegawai,
+                pelatihan: db.pelatihan,
+                keluarga: db.keluarga
+            }));
+            updateDashboardStats();
+        }
+
+        function savePegawai() {
+            const form = document.getElementById('form-pegawai');
+            const formData = new FormData(form);
+            const data = Object.fromEntries(formData.entries());
+            
+            // Check Access
+            if (db.user.role === 'staff' && db.pegawai.length >= 70) {
+                showToast("Batas penginputan staff adalah 70 orang secara bersamaan.");
+            }
+
+            db.pegawai.push({
+                id: Date.now(),
+                ...data,
+                str_seumur_hidup: data.str_seumur_hidup === 'on'
+            });
+
+            saveDataToStorage();
+            closeModal();
+            renderPegawaiTable();
+            form.reset();
+        }
+
+        function deletePegawai(id) {
+            if (db.user.role !== 'admin') {
+                alert("Hanya Admin yang dapat menghapus data!");
+                return;
+            }
+            if (confirm("Hapus data pegawai ini?")) {
+                db.pegawai = db.pegawai.filter(p => p.id !== id);
+                saveDataToStorage();
+                renderPegawaiTable();
+            }
+        }
+
+        function renderPegawaiTable() {
+            const tbody = document.getElementById('table-pegawai-body');
+            tbody.innerHTML = '';
+
+            db.pegawai.forEach(p => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="px-6 py-4">
+                        <div class="font-bold text-gray-900">${p.nama}</div>
+                        <div class="text-xs text-gray-500">${p.nip || 'Non-NIP'}</div>
+                    </td>
+                    <td class="px-6 py-4">
+                        <div class="text-gray-900">${p.jabatan}</div>
+                        <div class="text-xs text-blue-600">TMT: ${p.tmt_jabatan || '-'}</div>
+                    </td>
+                    <td class="px-6 py-4">
+                        <span class="px-2 py-1 bg-gray-100 rounded text-xs">${p.pangkat}</span>
+                    </td>
+                    <td class="px-6 py-4">
+                        <div class="text-xs">STR: ${p.str_seumur_hidup ? 'Seumur Hidup' : (p.str_expired || '-')}</div>
+                        <div class="text-xs">SIP: ${p.sip_expired || '-'}</div>
+                    </td>
+                    <td class="px-6 py-4">${p.wa || '-'}</td>
+                    <td class="px-6 py-4 flex gap-2">
+                        <button class="text-blue-600 hover:text-blue-800">Edit</button>
+                        ${db.user.role === 'admin' ? `<button onclick="deletePegawai(${p.id})" class="text-red-600 hover:text-red-800">Hapus</button>` : ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // --- Dashboard Stats & Charts ---
+        let statusChart = null;
+
+        function updateDashboardStats() {
+            const total = db.pegawai.length;
+            document.getElementById('stat-total').innerText = total;
+
+            // Check Expired SIP
+            const today = new Date();
+            const expiredSip = db.pegawai.filter(p => {
+                if(!p.sip_expired) return false;
+                return new Date(p.sip_expired) < today;
+            }).length;
+            document.getElementById('stat-expired').innerText = expiredSip;
+
+            // Check Gaji Berkala (1 Month Warning)
+            const warningGaji = db.pegawai.filter(p => {
+                if(!p.tgl_kgb) return false;
+                const date = new Date(p.tgl_kgb);
+                const diff = (date - today) / (1000 * 60 * 60 * 24 * 30);
+                return diff <= 1 && diff > 0;
+            });
+            document.getElementById('stat-gaji').innerText = warningGaji.length;
+
+            const listNotif = document.getElementById('list-notifikasi-gaji');
+            listNotif.innerHTML = warningGaji.length > 0 ? '' : '<p class="text-gray-400 text-center py-4 text-xs">Semua aman, tidak ada kenaikan gaji bulan depan.</p>';
+            warningGaji.forEach(p => {
+                listNotif.innerHTML += `
+                    <div class="p-3 bg-yellow-50 border-l-4 border-yellow-400 rounded">
+                        <p class="text-sm font-bold text-yellow-800">${p.nama}</p>
+                        <p class="text-xs text-yellow-600">Jatuh tempo KGB: ${p.tgl_kgb}</p>
                     </div>
-                    <div className="text-[9px] font-bold text-slate-400 uppercase mt-0.5">
-                      STR: {p.seumurHidupSTR ? 'SEUMUR HIDUP' : (p.tglSTR || 'N/A')}
-                    </div>
-                  </td>
-                  <td className="px-10 py-7 text-right space-x-3">
-                    <button className="p-3 text-slate-300 hover:text-violet-600 hover:bg-white rounded-2xl transition-all shadow-sm"><Edit2 size={16}/></button>
-                    {role === 'Admin' && (
-                      <button onClick={async () => { if(confirm("Hapus data pegawai?")) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pegawai', p.id)); }} className="p-3 text-slate-300 hover:text-rose-600 hover:bg-white rounded-2xl transition-all shadow-sm"><Trash2 size={16}/></button>
-                    )}
-                  </td>
+                `;
+            });
+
+            // Update Chart
+            const counts = { PNS: 0, PPPK: 0, KONTRAK: 0 };
+            db.pegawai.forEach(p => counts[p.status]++);
+            
+            if(statusChart) {
+                statusChart.data.datasets[0].data = [counts.PNS, counts.PPPK, counts.KONTRAK];
+                statusChart.update();
+            }
+        }
+
+        function initDashboard() {
+            const ctx = document.getElementById('chartStatus').getContext('2d');
+            statusChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['PNS', 'PPPK', 'Kontrak'],
+                    datasets: [{
+                        label: 'Jumlah Pegawai',
+                        data: [0, 0, 0],
+                        backgroundColor: ['#2563eb', '#10b981', '#f59e0b'],
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                }
+            });
+        }
+
+        // --- Export Logic ---
+        function exportToPDF() {
+            const category = document.getElementById('export-category').value;
+            let dataToPrint = db.pegawai;
+            
+            if(category !== 'all') {
+                dataToPrint = db.pegawai.filter(p => p.status.toLowerCase() === category);
+            }
+
+            const thead = document.getElementById('print-table-head');
+            thead.innerHTML = `
+                <tr class="bg-gray-100">
+                    <th class="border border-black p-2">No</th>
+                    <th class="border border-black p-2">Nama / NIP</th>
+                    <th class="border border-black p-2">Pangkat/Gol</th>
+                    <th class="border border-black p-2">Jabatan / TMT</th>
+                    <th class="border border-black p-2">STR/SIP Exp</th>
+                    <th class="border border-black p-2">HP/WA</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {pegawai.length === 0 && <div className="p-24 text-center text-slate-300 font-black uppercase text-[10px] tracking-widest italic opacity-50">Database Kosong</div>}
-        </div>
-      </div>
-    </div>
-  );
-}
+            `;
 
-// --- PELATIHAN MANAGER ---
-function PelatihanManager({ pegawai, pelatihan, role }) {
-  const [formData, setFormData] = useState({ pegawaiId: '', namaDiklat: '', tahun: '', instansi: '', tglSertifikat: '' });
+            const tbody = document.getElementById('print-table-body');
+            tbody.innerHTML = '';
+            
+            dataToPrint.forEach((p, idx) => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="border border-black p-2 text-center">${idx + 1}</td>
+                        <td class="border border-black p-2">${p.nama}<br><span class="text-[8pt]">${p.nip || '-'}</span></td>
+                        <td class="border border-black p-2 text-center">${p.pangkat}</td>
+                        <td class="border border-black p-2">${p.jabatan}<br><span class="text-[8pt]">${p.tmt_jabatan || '-'}</span></td>
+                        <td class="border border-black p-2 text-center">${p.str_expired || '∞'}<br>${p.sip_expired || '-'}</td>
+                        <td class="border border-black p-2">${p.wa || '-'}</td>
+                    </tr>
+                `;
+            });
 
-  const handleSave = async (e) => {
-    e.preventDefault();
-    const p = pegawai.find(x => x.id === formData.pegawaiId);
-    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'pelatihan'), {...formData, pegawaiNama: p?.nama || 'N/A'});
-    setFormData({ pegawaiId: '', namaDiklat: '', tahun: '', instansi: '', tglSertifikat: '' });
-  };
+            window.print();
+        }
 
-  return (
-    <div className="max-w-5xl mx-auto space-y-12 animate-in fade-in duration-700">
-      <div className="bg-white p-12 rounded-[3.5rem] border border-slate-100 shadow-xl space-y-10 border-t-8 border-t-amber-500">
-        <h2 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Registrasi Diklat</h2>
-        <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="md:col-span-2">
-            <SelectField 
-              label="Pilih Pegawai" 
-              value={formData.pegawaiId} 
-              options={pegawai.map(p => ({ label: p.nama.toUpperCase(), value: p.id }))} 
-              onChange={v => setFormData({...formData, pegawaiId: v})} 
-            />
-          </div>
-          <Field label="Nama Diklat / Seminar" value={formData.namaDiklat} onChange={v => setFormData({...formData, namaDiklat: v})} required />
-          <Field label="Instansi Penyelenggara" value={formData.instansi} onChange={v => setFormData({...formData, instansi: v})} required />
-          <Field label="Tahun Kegiatan" type="number" value={formData.tahun} onChange={v => setFormData({...formData, tahun: v})} />
-          <Field label="Tanggal Sertifikat" type="date" value={formData.tglSertifikat} onChange={v => setFormData({...formData, tglSertifikat: v})} />
-          <button className="md:col-span-2 bg-amber-600 text-white py-5 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest hover:bg-slate-900 transition-all shadow-xl shadow-amber-500/20">Input Riwayat Diklat</button>
-        </form>
-      </div>
+        function exportToExcel() {
+            const ws = XLSX.utils.json_to_sheet(db.pegawai);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Data Pegawai");
+            XLSX.writeFile(wb, "Data_Pegawai_Puskesmas.xlsx");
+        }
 
-      <div className="space-y-6">
-        <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.3em] px-6">Daftar Sertifikasi Terkini</h3>
-        <div className="grid grid-cols-1 gap-4">
-          {pelatihan.map(item => (
-            <div key={item.id} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 flex justify-between items-center group hover:bg-amber-50/30 transition-all">
-              <div className="flex items-center gap-6">
-                <div className="p-4 bg-amber-50 text-amber-600 rounded-2xl"><GraduationCap size={24}/></div>
-                <div>
-                  <h4 className="font-black text-slate-900 text-xs uppercase tracking-tight">{item.namaDiklat}</h4>
-                  <p className="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-wider">{item.pegawaiNama} • {item.instansi} ({item.tahun})</p>
-                </div>
-              </div>
-              {role === 'Admin' && <button onClick={() => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pelatihan', item.id))} className="text-slate-300 hover:text-rose-500 p-3 bg-slate-50 rounded-2xl transition-all"><Trash2 size={16}/></button>}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
+        // Initialize App
+        window.onload = () => {
+            // Check if user already logged in (for demo we just show login)
+            console.log("SIM Puskesmas Ready.");
+        };
 
-// --- KELUARGA MANAGER ---
-function KeluargaManager({ pegawai, keluarga, role }) {
-  const [formData, setFormData] = useState({ pegawaiId: '', namaAnggota: '', nikAnggota: '', hubungan: 'Suami', tglPerkawinan: '' });
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    const p = pegawai.find(x => x.id === formData.pegawaiId);
-    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'keluarga'), {...formData, kepalaKeluarga: p?.nama || 'N/A'});
-    setFormData({ pegawaiId: '', namaAnggota: '', nikAnggota: '', hubungan: 'Suami', tglPerkawinan: '' });
-  };
-
-  return (
-    <div className="max-w-5xl mx-auto space-y-12 animate-in fade-in duration-700">
-      <div className="bg-white p-12 rounded-[3.5rem] border border-slate-100 shadow-xl space-y-10 border-t-8 border-t-rose-500">
-        <h2 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Input Tanggungan Keluarga</h2>
-        <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="md:col-span-2">
-            <SelectField 
-              label="Pilih Pegawai (Referensi)" 
-              value={formData.pegawaiId} 
-              options={pegawai.map(p => ({ label: p.nama.toUpperCase(), value: p.id }))} 
-              onChange={v => setFormData({...formData, pegawaiId: v})} 
-            />
-          </div>
-          <Field label="Nama Lengkap Keluarga" value={formData.namaAnggota} onChange={v => setFormData({...formData, namaAnggota: v})} required />
-          <Field label="NIK Anggota" value={formData.nikAnggota} onChange={v => setFormData({...formData, nikAnggota: v})} required />
-          <SelectField label="Status Hubungan" value={formData.hubungan} options={["Suami", "Istri", "Anak"]} onChange={v => setFormData({...formData, hubungan: v})} />
-          <Field label="Tanggal Lahir / Nikah" type="date" value={formData.tglPerkawinan} onChange={v => setFormData({...formData, tglPerkawinan: v})} />
-          <button className="md:col-span-2 bg-rose-600 text-white py-5 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest hover:bg-slate-900 transition-all shadow-xl shadow-rose-500/20">Simpan Data Anggota</button>
-        </form>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-        {keluarga.map(item => (
-          <div key={item.id} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 flex items-start gap-6 hover:shadow-lg transition-all">
-             <div className="p-4 bg-rose-50 text-rose-500 rounded-3xl"><UsersRound size={24}/></div>
-             <div className="flex-1">
-                <h4 className="font-black text-slate-900 text-xs uppercase tracking-tight">{item.namaAnggota}</h4>
-                <p className="text-[10px] font-bold text-slate-400 mt-1 uppercase tracking-wider">{item.hubungan} • {item.kepalaKeluarga}</p>
-                <div className="mt-3 text-[9px] font-black text-rose-600 bg-rose-50/50 inline-block px-3 py-1 rounded-full border border-rose-100">NIK: {item.nikAnggota}</div>
-             </div>
-             {role === 'Admin' && <button onClick={() => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'keluarga', item.id))} className="text-slate-300 hover:text-rose-500 p-2"><Trash2 size={16}/></button>}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// --- EXPORT MANAGER ---
-function ExportManager({ data }) {
-  return (
-    <div className="max-w-6xl mx-auto space-y-12 animate-in fade-in duration-700">
-      <div className="bg-gradient-to-br from-indigo-900 via-indigo-950 to-slate-950 p-16 rounded-[4rem] text-white shadow-2xl relative overflow-hidden border-b-8 border-b-indigo-500">
-        <div className="relative z-10">
-          <h2 className="text-4xl font-black tracking-tighter leading-none uppercase">Pusat Laporan</h2>
-          <p className="text-indigo-200 font-bold text-xs mt-4 max-w-md uppercase tracking-widest leading-loose opacity-70">Dokumen dioptimalkan untuk ukuran A4. Mendukung cetak kolektif dan kustomisasi per kategori.</p>
-        </div>
-        <FileDown size={180} className="absolute -bottom-8 -right-8 opacity-10 text-white rotate-12" />
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-        <ExportCard title="Daftar Pegawai Kolektif" desc="Laporan rekapitulasi seluruh staf PKM Eimadake." icon={<Users/>} accent="indigo" />
-        <ExportCard title="Laporan Diklat & Pelatihan" desc="Dokumen riwayat peningkatan kompetensi profesi." icon={<GraduationCap/>} accent="amber" />
-        <ExportCard title="Data Hubungan Keluarga" desc="Rekapitulasi tanggungan keluarga untuk SDM." icon={<UsersRound/>} accent="rose" />
-        <ExportCard title="Rangkuman KGB Bulan Ini" desc="Daftar pengurusan gaji berkala sesuai jadwal." icon={<Calendar/>} accent="emerald" />
-        <ExportCard title="Verifikasi SIP/STR" desc="Laporan kelaikan praktik tenaga kesehatan." icon={<AlertCircle/>} accent="orange" />
-        
-        <div className="bg-indigo-600 p-10 rounded-[3rem] text-white shadow-2xl shadow-indigo-500/20 flex flex-col justify-between group cursor-pointer hover:bg-slate-900 transition-all transform hover:-translate-y-2">
-           <div>
-              <h3 className="font-black text-xl uppercase tracking-tight">Cetak Biodata</h3>
-              <p className="text-indigo-100/70 text-[10px] font-bold mt-2 uppercase tracking-widest">Pilih pegawai untuk cetak individu</p>
-           </div>
-           <div className="mt-10 flex justify-between items-center">
-              <div className="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center backdrop-blur-md">
-                <Printer size={32} />
-              </div>
-              <ChevronRight size={24} className="group-hover:translate-x-2 transition-transform" />
-           </div>
-        </div>
-      </div>
-
-      <div className="bg-white p-16 rounded-[4rem] border-4 border-dashed border-slate-100 text-center hover:border-indigo-200 transition-all group">
-        <div className="w-24 h-24 bg-slate-50 rounded-[2rem] flex items-center justify-center mx-auto mb-8 group-hover:bg-indigo-50 transition-all">
-           <FileDown size={40} className="text-slate-300 group-hover:text-indigo-400" />
-        </div>
-        <h4 className="text-xl font-black text-slate-900 uppercase tracking-tight">Sinkronisasi & Import Data</h4>
-        <p className="text-[10px] text-slate-400 font-black mt-3 max-w-xs mx-auto uppercase tracking-widest leading-loose">Unggah berkas CSV/XLSX untuk memperbarui basis data aplikasi secara massal.</p>
-        <button className="mt-10 bg-slate-900 text-white px-12 py-4 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest hover:bg-indigo-600 transition-all shadow-xl active:scale-95">Pilih Berkas Sistem</button>
-      </div>
-    </div>
-  );
-}
-
-// --- SHARED UI COMPONENTS ---
-
-function SidebarLink({ id, icon, label, active, set, color }) {
-  const isActive = active === id;
-  const colors = {
-    emerald: 'bg-emerald-600 text-white shadow-emerald-500/20',
-    violet: 'bg-violet-600 text-white shadow-violet-500/20',
-    amber: 'bg-amber-600 text-white shadow-amber-500/20',
-    rose: 'bg-rose-600 text-white shadow-rose-500/20',
-    indigo: 'bg-indigo-600 text-white shadow-indigo-500/20'
-  };
-  
-  return (
-    <button 
-      onClick={() => set(id)}
-      className={`w-full flex items-center gap-5 p-5 rounded-[1.5rem] transition-all duration-500 group ${
-        isActive 
-          ? `${colors[color]} shadow-xl translate-x-1` 
-          : 'text-slate-400 hover:text-slate-900 hover:bg-slate-50'
-      }`}
-    >
-      <div className={isActive ? 'text-white' : 'text-slate-300 group-hover:text-slate-600 transition-colors'}>{icon}</div>
-      <span className="text-[11px] font-black uppercase tracking-[0.15em]">{label}</span>
-      {isActive && <ChevronRight size={14} className="ml-auto" />}
-    </button>
-  );
-}
-
-function StatCard({ label, value, icon, gradient }) {
-  return (
-    <div className="bg-white p-10 rounded-[3rem] border border-slate-100 shadow-sm flex items-center gap-6 hover:shadow-xl transition-all duration-500">
-      <div className={`p-5 bg-gradient-to-tr ${gradient} text-white rounded-[1.8rem] shadow-lg`}>{icon}</div>
-      <div>
-        <p className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1.5">{label}</p>
-        <p className="text-4xl font-black text-slate-900 tracking-tighter leading-none">{value}</p>
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, value, onChange, type = "text", required = false, placeholder = "" }) {
-  return (
-    <div className="space-y-2">
-      <label className="text-[10px] font-black uppercase text-slate-400 ml-1 tracking-widest">{label} {required && "*"}</label>
-      <input 
-        type={type}
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl focus:border-indigo-500 focus:bg-white outline-none text-xs font-bold text-slate-800 transition-all"
-        placeholder={placeholder}
-      />
-    </div>
-  );
-}
-
-function SelectField({ label, value, options, onChange }) {
-  return (
-    <div className="space-y-2">
-      <label className="text-[10px] font-black uppercase text-slate-400 ml-1 tracking-widest">{label}</label>
-      <select 
-        value={value} 
-        onChange={e => onChange(e.target.value)}
-        className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl focus:border-indigo-500 focus:bg-white outline-none text-xs font-bold text-slate-800 transition-all cursor-pointer"
-      >
-        <option value="">-- PILIH OPSI --</option>
-        {options.map(opt => (
-          <option key={typeof opt === 'string' ? opt : opt.value} value={typeof opt === 'string' ? opt : opt.value}>
-            {typeof opt === 'string' ? opt : opt.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-function ExportCard({ title, desc, icon, accent }) {
-  const accents = {
-    indigo: 'text-indigo-600 bg-indigo-50 group-hover:bg-indigo-600',
-    amber: 'text-amber-600 bg-amber-50 group-hover:bg-amber-600',
-    rose: 'text-rose-600 bg-rose-50 group-hover:bg-rose-600',
-    emerald: 'text-emerald-600 bg-emerald-50 group-hover:bg-emerald-600',
-    orange: 'text-orange-600 bg-orange-50 group-hover:bg-orange-600'
-  };
-
-  return (
-    <div className="bg-white p-10 rounded-[3rem] border border-slate-100 shadow-sm group hover:border-indigo-500 transition-all cursor-pointer transform hover:-translate-y-1">
-      <div className={`p-4 ${accents[accent]} group-hover:text-white w-16 h-16 rounded-[1.5rem] flex items-center justify-center transition-all duration-500`}>
-        {icon}
-      </div>
-      <h3 className="mt-8 font-black text-slate-900 text-sm uppercase tracking-tight">{title}</h3>
-      <p className="text-[10px] text-slate-400 font-bold mt-2 leading-loose uppercase tracking-tighter opacity-70">{desc}</p>
-      <div className="mt-8 flex items-center gap-3 text-indigo-600 font-black text-[9px] uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-opacity">
-        Unduh Laporan <ChevronRight size={14}/>
-      </div>
-    </div>
-  );
-}
+    </script>
+</body>
+</html>
