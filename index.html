@@ -1,0 +1,701 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { initializeApp } from 'firebase/app';
+import { 
+  getAuth, 
+  signInAnonymously, 
+  onAuthStateChanged,
+  signInWithCustomToken
+} from 'firebase/auth';
+import { 
+  getFirestore, 
+  collection, 
+  doc, 
+  setDoc, 
+  onSnapshot, 
+  addDoc, 
+  deleteDoc,
+  query,
+  where
+} from 'firebase/firestore';
+import { 
+  Users, 
+  GraduationCap, 
+  UsersRound, 
+  FileDown, 
+  LayoutDashboard, 
+  LogOut, 
+  Eye, 
+  EyeOff,
+  Plus,
+  Edit2,
+  Trash2,
+  AlertCircle,
+  CheckCircle2,
+  ChevronRight,
+  Printer,
+  Calendar,
+  ShieldCheck,
+  Building2
+} from 'lucide-react';
+
+// --- INITIALIZATION ---
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'pkm-eimadake-2025-v2';
+
+const ADMIN_PASS = "Nandoyohan17#";
+const STAFF_PASS = "pkmeimadakeok";
+
+const GOLONGAN_OPTIONS = [
+  "IV/e - Pembina Utama", "IV/d - Pembina Utama Madya", "IV/c - Pembina Utama Muda", 
+  "IV/b - Pembina Tk. I", "IV/a - Pembina", "III/d - Penata Tk. I", 
+  "III/c - Penata", "III/b - Penata Muda Tk. I", "III/a - Penata Muda",
+  "II/d - Pengatur Tk. I", "II/c - Pengatur", "II/b - Pengatur Muda Tk. I", 
+  "II/a - Pengatur Muda", "I/d - Juru Tk. I", "I/c - Juru", 
+  "I/b - Juru Muda Tk. I", "I/a - Juru Muda"
+];
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [loginRole, setLoginRole] = useState('Staff');
+  const [password, setPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [pegawai, setPegawai] = useState([]);
+  const [pelatihan, setPelatihan] = useState([]);
+  const [keluarga, setKeluarga] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // --- AUTHENTICATION (RULE 3) ---
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) { 
+        console.error("Auth System Error:", err); 
+      } finally {
+        setLoading(false);
+      }
+    };
+    initAuth();
+    const unsub = onAuthStateChanged(auth, u => {
+      setUser(u);
+    });
+    return () => unsub();
+  }, []);
+
+  // --- FIRESTORE SYNC (RULE 1 & 2) ---
+  useEffect(() => {
+    if (!user || !isLoggedIn) return;
+    
+    // Path: /artifacts/{appId}/public/data/{collection}
+    const pRef = collection(db, 'artifacts', appId, 'public', 'data', 'pegawai');
+    const dRef = collection(db, 'artifacts', appId, 'public', 'data', 'pelatihan');
+    const kRef = collection(db, 'artifacts', appId, 'public', 'data', 'keluarga');
+
+    const unsubP = onSnapshot(pRef, 
+      s => setPegawai(s.docs.map(d => ({id: d.id, ...d.data()}))),
+      e => console.error("Error fetching pegawai:", e)
+    );
+    const unsubD = onSnapshot(dRef, 
+      s => setPelatihan(s.docs.map(d => ({id: d.id, ...d.data()}))),
+      e => console.error("Error fetching pelatihan:", e)
+    );
+    const unsubK = onSnapshot(kRef, 
+      s => setKeluarga(s.docs.map(d => ({id: d.id, ...d.data()}))),
+      e => console.error("Error fetching keluarga:", e)
+    );
+
+    return () => { unsubP(); unsubD(); unsubK(); };
+  }, [user, isLoggedIn]);
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    if (loginRole === 'Admin' && password === ADMIN_PASS) {
+      setIsLoggedIn(true);
+    } else if (loginRole === 'Staff' && password === STAFF_PASS) {
+      setIsLoggedIn(true);
+    } else {
+      alert("Kata sandi salah!");
+    }
+  };
+
+  const handleLogout = () => {
+    setIsLoggedIn(false);
+    setPassword('');
+    setActiveTab('dashboard');
+  };
+
+  if (loading) return (
+    <div className="h-screen flex flex-col items-center justify-center bg-slate-50 gap-4">
+      <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+      <p className="font-bold text-slate-400 animate-pulse">MEMUAT SISTEM...</p>
+    </div>
+  );
+
+  if (!isLoggedIn) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 flex items-center justify-center p-4">
+        <div className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-500">
+          <div className="bg-gradient-to-br from-emerald-600 to-teal-800 p-12 text-center text-white relative">
+            <div className="w-20 h-20 bg-white/20 rounded-3xl mx-auto mb-6 flex items-center justify-center backdrop-blur-md border border-white/30">
+              <ShieldCheck size={40} className="text-white" />
+            </div>
+            <h1 className="text-3xl font-black tracking-tight leading-none">SIMPEG</h1>
+            <p className="text-emerald-100 text-[10px] mt-2 font-bold uppercase tracking-[0.3em] opacity-80">Puskesmas Eimadake</p>
+          </div>
+          <form onSubmit={handleLogin} className="p-10 space-y-6">
+            <div>
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Otoritas Akses</label>
+              <select 
+                value={loginRole} 
+                onChange={e => setLoginRole(e.target.value)}
+                className="w-full mt-2 p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-emerald-500 outline-none font-bold text-slate-700 transition-all"
+              >
+                <option value="Staff">Staff (Multi-User)</option>
+                <option value="Admin">Administrator</option>
+              </select>
+            </div>
+            <div className="relative">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Kata Sandi</label>
+              <input 
+                type={showPass ? "text" : "password"}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                className="w-full mt-2 p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-emerald-500 outline-none font-bold pr-14"
+                placeholder="••••••••"
+              />
+              <button 
+                type="button" 
+                onClick={() => setShowPass(!showPass)}
+                className="absolute right-4 top-11 text-slate-300 hover:text-emerald-600 transition"
+              >
+                {showPass ? <EyeOff size={22} /> : <Eye size={22} />}
+              </button>
+            </div>
+            <button className="w-full bg-slate-900 hover:bg-emerald-600 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95">
+              Masuk Sekarang
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col md:flex-row font-sans text-slate-900">
+      {/* Sidebar */}
+      <aside className="w-full md:w-80 bg-white border-r border-slate-200 flex flex-col z-30 shadow-sm">
+        <div className="p-10 border-b border-slate-50 flex items-center gap-4">
+          <div className="bg-gradient-to-tr from-emerald-500 to-teal-600 p-3 rounded-2xl text-white shadow-lg shadow-emerald-500/20">
+            <Building2 size={24} />
+          </div>
+          <div>
+            <h2 className="font-black text-slate-900 tracking-tighter text-xl leading-none">EIMADAKE</h2>
+            <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest mt-1">Sistem Kepegawaian</p>
+          </div>
+        </div>
+
+        <nav className="flex-1 p-6 space-y-2 overflow-y-auto">
+          <SidebarLink id="dashboard" icon={<LayoutDashboard size={20}/>} label="Dashboard" active={activeTab} set={setActiveTab} color="emerald" />
+          <SidebarLink id="pegawai" icon={<Users size={20}/>} label="Data Pegawai" active={activeTab} set={setActiveTab} color="violet" />
+          <SidebarLink id="pelatihan" icon={<GraduationCap size={20}/>} label="Data Pelatihan" active={activeTab} set={setActiveTab} color="amber" />
+          <SidebarLink id="keluarga" icon={<UsersRound size={20}/>} label="Data Keluarga" active={activeTab} set={setActiveTab} color="rose" />
+          <SidebarLink id="export" icon={<FileDown size={20}/>} label="Export & Import" active={activeTab} set={setActiveTab} color="indigo" />
+        </nav>
+
+        <div className="p-6 bg-slate-50 m-6 rounded-[2rem] border border-slate-100">
+          <div className="flex items-center gap-4 mb-5">
+            <div className="w-12 h-12 bg-white rounded-2xl shadow-sm flex items-center justify-center font-black text-emerald-600 text-lg border border-slate-100">
+              {loginRole[0]}
+            </div>
+            <div className="overflow-hidden">
+              <p className="text-[10px] font-black uppercase text-slate-800 truncate">{loginRole}</p>
+              <p className="text-[9px] text-emerald-500 font-bold uppercase tracking-tighter">Otoritas Aktif</p>
+            </div>
+          </div>
+          <button 
+            onClick={handleLogout}
+            className="w-full flex items-center justify-center gap-2 py-3 bg-white text-rose-500 rounded-xl text-[10px] font-black uppercase border border-rose-100 hover:bg-rose-500 hover:text-white transition-all shadow-sm"
+          >
+            <LogOut size={14} /> Log Out
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col h-screen overflow-hidden">
+        <header className="h-24 bg-white/80 backdrop-blur-md border-b border-slate-200 px-10 flex items-center justify-between shrink-0">
+          <h2 className="font-black text-slate-400 uppercase tracking-[0.3em] text-[10px]">
+            Portal Layanan / {activeTab.replace('_', ' ')}
+          </h2>
+          <div className="flex items-center gap-6">
+             <div className="text-right">
+                <p className="text-xs font-black text-slate-800 uppercase">Puskesmas Eimadake</p>
+                <p className="text-[10px] font-bold text-slate-400">Kabupaten Sabu Raijua, NTT</p>
+             </div>
+             <div className="h-10 w-px bg-slate-200 hidden sm:block"></div>
+             <div className="hidden sm:flex flex-col text-right">
+                <p className="text-[10px] font-black text-emerald-600 uppercase">{new Date().toLocaleDateString('id-ID', { weekday: 'long' })}</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase">{new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}</p>
+             </div>
+          </div>
+        </header>
+
+        <div className="flex-1 overflow-y-auto p-8 md:p-12 scrollbar-hide">
+          {activeTab === 'dashboard' && <Dashboard pegawai={pegawai} />}
+          {activeTab === 'pegawai' && <PegawaiManager pegawai={pegawai} role={loginRole} />}
+          {activeTab === 'pelatihan' && <PelatihanManager pegawai={pegawai} pelatihan={pelatihan} role={loginRole} />}
+          {activeTab === 'keluarga' && <KeluargaManager pegawai={pegawai} keluarga={keluarga} role={loginRole} />}
+          {activeTab === 'export' && <ExportManager data={{pegawai, pelatihan, keluarga}} />}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+// --- SUB-COMPONENTS (DASHBOARD) ---
+function Dashboard({ pegawai }) {
+  const stats = useMemo(() => {
+    const today = new Date();
+    const nextMonth = new Date(new Date().setMonth(today.getMonth() + 1));
+    
+    return {
+      pns: pegawai.filter(p => p.status === 'PNS').length,
+      pppk: pegawai.filter(p => p.status === 'PPPK').length,
+      kontrak: pegawai.filter(p => p.status === 'Kontrak').length,
+      expiredSIP: pegawai.filter(p => p.tglSIP && new Date(p.tglSIP) < today).length,
+      kgbNext: pegawai.filter(p => {
+        if (!p.tglKGB) return false;
+        const d = new Date(p.tglKGB);
+        return d > today && d <= nextMonth;
+      }).length
+    };
+  }, [pegawai]);
+
+  return (
+    <div className="space-y-10 animate-in fade-in slide-in-from-bottom-6 duration-700">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <StatCard label="Pegawai Aktif" value={pegawai.length} icon={<Users />} gradient="from-indigo-500 to-blue-600" />
+        <StatCard label="Total PNS" value={stats.pns} icon={<CheckCircle2 />} gradient="from-emerald-500 to-teal-600" />
+        <StatCard label="Total PPPK" value={stats.pppk} icon={<CheckCircle2 />} gradient="from-violet-500 to-purple-600" />
+        <StatCard label="Total Kontrak" value={stats.kontrak} icon={<CheckCircle2 />} gradient="from-slate-700 to-slate-900" />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="bg-white p-10 rounded-[3rem] shadow-sm border border-slate-100 group hover:shadow-xl transition-all duration-500 border-b-4 border-b-rose-500">
+          <div className="flex items-center gap-5 mb-8">
+            <div className="p-4 bg-rose-50 text-rose-500 rounded-3xl group-hover:bg-rose-500 group-hover:text-white transition-all">
+              <AlertCircle size={28} />
+            </div>
+            <div>
+              <h3 className="font-black text-slate-800 uppercase text-xs tracking-widest">SIP Kadaluarsa</h3>
+              <p className="text-[10px] text-slate-400 font-bold mt-1">Perlu pembaruan dokumen profesi</p>
+            </div>
+          </div>
+          <p className="text-7xl font-black text-slate-900 tracking-tighter">{stats.expiredSIP}</p>
+          <div className="mt-8 pt-8 border-t border-slate-50 flex justify-between items-center">
+            <span className="text-[10px] font-black uppercase text-rose-500">Peringatan Kritis</span>
+            <ChevronRight className="text-slate-300" />
+          </div>
+        </div>
+
+        <div className="bg-white p-10 rounded-[3rem] shadow-sm border border-slate-100 group hover:shadow-xl transition-all duration-500 border-b-4 border-b-amber-500">
+          <div className="flex items-center gap-5 mb-8">
+            <div className="p-4 bg-amber-50 text-amber-500 rounded-3xl group-hover:bg-amber-500 group-hover:text-white transition-all">
+              <Calendar size={28} />
+            </div>
+            <div>
+              <h3 className="font-black text-slate-800 uppercase text-xs tracking-widest">KGB Bulan Depan</h3>
+              <p className="text-[10px] text-slate-400 font-bold mt-1">Kenaikan Gaji Berkala (H-30)</p>
+            </div>
+          </div>
+          <p className="text-7xl font-black text-slate-900 tracking-tighter">{stats.kgbNext}</p>
+          <div className="mt-8 pt-8 border-t border-slate-50 flex justify-between items-center">
+            <span className="text-[10px] font-black uppercase text-amber-500">Estimasi Berkas</span>
+            <ChevronRight className="text-slate-300" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- PEGAWAI MANAGER ---
+function PegawaiManager({ pegawai, role }) {
+  const [showForm, setShowForm] = useState(false);
+  const [formData, setFormData] = useState({
+    nama: '', nip: '', nik: '', status: 'PNS', pangkat: 'III/a - Penata Muda', 
+    jabatan: '', tmtJabatan: '', alamat: '', wa: '', 
+    str: '', tglSTR: '', seumurHidupSTR: false,
+    sip: '', tglSIP: '', tglKGB: ''
+  });
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'pegawai'), formData);
+      setShowForm(false);
+      setFormData({nama: '', nip: '', nik: '', status: 'PNS', pangkat: 'III/a - Penata Muda', jabatan: '', tmtJabatan: '', alamat: '', wa: '', str: '', tglSTR: '', seumurHidupSTR: false, sip: '', tglSIP: '', tglKGB: ''});
+    } catch (err) { alert("Gagal menyimpan: " + err.message); }
+  };
+
+  return (
+    <div className="space-y-10 animate-in fade-in duration-700">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
+        <div>
+          <h2 className="text-3xl font-black text-slate-900 tracking-tight">Data Pegawai</h2>
+          <p className="text-[10px] font-black text-violet-500 mt-2 uppercase tracking-[0.2em]">Manajemen Profil & Kepangkatan</p>
+        </div>
+        <button 
+          onClick={() => setShowForm(!showForm)}
+          className="bg-slate-900 text-white px-8 py-4 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest flex items-center gap-3 shadow-2xl hover:bg-violet-600 transition-all active:scale-95"
+        >
+          {showForm ? "Tutup Formulir" : <><Plus size={18}/> Tambah Pegawai</>}
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="bg-white p-12 rounded-[3.5rem] border border-slate-100 shadow-2xl space-y-10 animate-in slide-in-from-top-4 duration-500">
+          <div className="flex items-center gap-4 border-b border-slate-50 pb-6">
+            <div className="w-2 h-8 bg-violet-500 rounded-full"></div>
+            <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest">Input Biodata Baru</h3>
+          </div>
+          <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <Field label="Nama Lengkap" value={formData.nama} onChange={v => setFormData({...formData, nama: v})} required />
+            <Field label="NIP" value={formData.nip} onChange={v => setFormData({...formData, nip: v})} />
+            <Field label="NIK" value={formData.nik} onChange={v => setFormData({...formData, nik: v})} required />
+            
+            <SelectField label="Status Pegawai" value={formData.status} options={["PNS", "PPPK", "Kontrak"]} onChange={v => setFormData({...formData, status: v})} />
+            <SelectField label="Pangkat / Golongan" value={formData.pangkat} options={GOLONGAN_OPTIONS} onChange={v => setFormData({...formData, pangkat: v})} />
+            
+            <Field label="Jabatan" value={formData.jabatan} onChange={v => setFormData({...formData, jabatan: v})} required />
+            <Field label="TMT Jabatan" type="date" value={formData.tmtJabatan} onChange={v => setFormData({...formData, tmtJabatan: v})} />
+            <Field label="Nomor WA" value={formData.wa} onChange={v => setFormData({...formData, wa: v})} placeholder="08..." />
+            
+            <div className="md:col-span-2">
+              <Field label="Alamat Lengkap" value={formData.alamat} onChange={v => setFormData({...formData, alamat: v})} />
+            </div>
+
+            <div className="lg:col-span-3 bg-slate-50/50 p-10 rounded-[2.5rem] grid grid-cols-1 md:grid-cols-3 gap-8 border border-slate-100">
+              <div className="space-y-4">
+                <Field label="No. STR" value={formData.str} onChange={v => setFormData({...formData, str: v})} />
+                <div className="flex items-center gap-3 ml-1">
+                  <input type="checkbox" id="str_life" checked={formData.seumurHidupSTR} onChange={e => setFormData({...formData, seumurHidupSTR: e.target.checked})} className="w-5 h-5 rounded-lg border-slate-200 text-violet-600 focus:ring-violet-500" />
+                  <label htmlFor="str_life" className="text-[10px] font-black text-slate-500 uppercase">STR Seumur Hidup</label>
+                </div>
+                {!formData.seumurHidupSTR && <Field label="Masa Aktif STR" type="date" value={formData.tglSTR} onChange={v => setFormData({...formData, tglSTR: v})} />}
+              </div>
+              <div className="space-y-4">
+                <Field label="No. SIP" value={formData.sip} onChange={v => setFormData({...formData, sip: v})} />
+                <Field label="Masa Aktif SIP" type="date" value={formData.tglSIP} onChange={v => setFormData({...formData, tglSIP: v})} />
+              </div>
+              <Field label="Tgl Kenaikan Gaji Berkala" type="date" value={formData.tglKGB} onChange={v => setFormData({...formData, tglKGB: v})} />
+            </div>
+
+            <div className="lg:col-span-3 pt-6 flex flex-col sm:flex-row gap-4">
+              <button type="submit" className="flex-1 bg-violet-600 text-white py-5 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest shadow-xl shadow-violet-500/20 hover:bg-slate-900 transition-all">Simpan Database</button>
+              <button type="button" onClick={() => setShowForm(false)} className="px-12 bg-white text-slate-400 py-5 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest border border-slate-100 hover:bg-rose-50 hover:text-rose-500 transition-all">Batal</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <div className="bg-white rounded-[3.5rem] border border-slate-100 overflow-hidden shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead className="bg-slate-50/30 border-b border-slate-100">
+              <tr>
+                <th className="px-10 py-8 font-black text-slate-400 uppercase text-[9px] tracking-[0.2em]">Identitas Pegawai</th>
+                <th className="px-10 py-8 font-black text-slate-400 uppercase text-[9px] tracking-[0.2em]">Posisi & Gol</th>
+                <th className="px-10 py-8 font-black text-slate-400 uppercase text-[9px] tracking-[0.2em]">Lisensi Profesi</th>
+                <th className="px-10 py-8 font-black text-slate-400 uppercase text-[9px] tracking-[0.2em] text-right">Opsi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {pegawai.map(p => (
+                <tr key={p.id} className="hover:bg-violet-50/30 transition-all group">
+                  <td className="px-10 py-7">
+                    <div className="font-black text-slate-900 uppercase text-xs tracking-tight">{p.nama}</div>
+                    <div className="text-[10px] font-bold text-slate-400 mt-1 uppercase">NIK: {p.nik}</div>
+                  </td>
+                  <td className="px-10 py-7">
+                    <div className="font-bold text-slate-700 text-xs">{p.jabatan}</div>
+                    <div className="text-[9px] font-black text-violet-600 uppercase mt-1 bg-violet-50 inline-block px-2 py-0.5 rounded-full">{p.pangkat}</div>
+                  </td>
+                  <td className="px-10 py-7">
+                    <div className={`text-[10px] font-black uppercase ${new Date(p.tglSIP) < new Date() ? 'text-rose-500' : 'text-emerald-600'}`}>
+                      SIP: {p.tglSIP || 'N/A'}
+                    </div>
+                    <div className="text-[9px] font-bold text-slate-400 uppercase mt-0.5">
+                      STR: {p.seumurHidupSTR ? 'SEUMUR HIDUP' : (p.tglSTR || 'N/A')}
+                    </div>
+                  </td>
+                  <td className="px-10 py-7 text-right space-x-3">
+                    <button className="p-3 text-slate-300 hover:text-violet-600 hover:bg-white rounded-2xl transition-all shadow-sm"><Edit2 size={16}/></button>
+                    {role === 'Admin' && (
+                      <button onClick={async () => { if(confirm("Hapus data pegawai?")) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pegawai', p.id)); }} className="p-3 text-slate-300 hover:text-rose-600 hover:bg-white rounded-2xl transition-all shadow-sm"><Trash2 size={16}/></button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {pegawai.length === 0 && <div className="p-24 text-center text-slate-300 font-black uppercase text-[10px] tracking-widest italic opacity-50">Database Kosong</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- PELATIHAN MANAGER ---
+function PelatihanManager({ pegawai, pelatihan, role }) {
+  const [formData, setFormData] = useState({ pegawaiId: '', namaDiklat: '', tahun: '', instansi: '', tglSertifikat: '' });
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    const p = pegawai.find(x => x.id === formData.pegawaiId);
+    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'pelatihan'), {...formData, pegawaiNama: p?.nama || 'N/A'});
+    setFormData({ pegawaiId: '', namaDiklat: '', tahun: '', instansi: '', tglSertifikat: '' });
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-12 animate-in fade-in duration-700">
+      <div className="bg-white p-12 rounded-[3.5rem] border border-slate-100 shadow-xl space-y-10 border-t-8 border-t-amber-500">
+        <h2 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Registrasi Diklat</h2>
+        <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div className="md:col-span-2">
+            <SelectField 
+              label="Pilih Pegawai" 
+              value={formData.pegawaiId} 
+              options={pegawai.map(p => ({ label: p.nama.toUpperCase(), value: p.id }))} 
+              onChange={v => setFormData({...formData, pegawaiId: v})} 
+            />
+          </div>
+          <Field label="Nama Diklat / Seminar" value={formData.namaDiklat} onChange={v => setFormData({...formData, namaDiklat: v})} required />
+          <Field label="Instansi Penyelenggara" value={formData.instansi} onChange={v => setFormData({...formData, instansi: v})} required />
+          <Field label="Tahun Kegiatan" type="number" value={formData.tahun} onChange={v => setFormData({...formData, tahun: v})} />
+          <Field label="Tanggal Sertifikat" type="date" value={formData.tglSertifikat} onChange={v => setFormData({...formData, tglSertifikat: v})} />
+          <button className="md:col-span-2 bg-amber-600 text-white py-5 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest hover:bg-slate-900 transition-all shadow-xl shadow-amber-500/20">Input Riwayat Diklat</button>
+        </form>
+      </div>
+
+      <div className="space-y-6">
+        <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-[0.3em] px-6">Daftar Sertifikasi Terkini</h3>
+        <div className="grid grid-cols-1 gap-4">
+          {pelatihan.map(item => (
+            <div key={item.id} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 flex justify-between items-center group hover:bg-amber-50/30 transition-all">
+              <div className="flex items-center gap-6">
+                <div className="p-4 bg-amber-50 text-amber-600 rounded-2xl"><GraduationCap size={24}/></div>
+                <div>
+                  <h4 className="font-black text-slate-900 text-xs uppercase tracking-tight">{item.namaDiklat}</h4>
+                  <p className="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-wider">{item.pegawaiNama} • {item.instansi} ({item.tahun})</p>
+                </div>
+              </div>
+              {role === 'Admin' && <button onClick={() => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'pelatihan', item.id))} className="text-slate-300 hover:text-rose-500 p-3 bg-slate-50 rounded-2xl transition-all"><Trash2 size={16}/></button>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- KELUARGA MANAGER ---
+function KeluargaManager({ pegawai, keluarga, role }) {
+  const [formData, setFormData] = useState({ pegawaiId: '', namaAnggota: '', nikAnggota: '', hubungan: 'Suami', tglPerkawinan: '' });
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    const p = pegawai.find(x => x.id === formData.pegawaiId);
+    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'keluarga'), {...formData, kepalaKeluarga: p?.nama || 'N/A'});
+    setFormData({ pegawaiId: '', namaAnggota: '', nikAnggota: '', hubungan: 'Suami', tglPerkawinan: '' });
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-12 animate-in fade-in duration-700">
+      <div className="bg-white p-12 rounded-[3.5rem] border border-slate-100 shadow-xl space-y-10 border-t-8 border-t-rose-500">
+        <h2 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Input Tanggungan Keluarga</h2>
+        <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div className="md:col-span-2">
+            <SelectField 
+              label="Pilih Pegawai (Referensi)" 
+              value={formData.pegawaiId} 
+              options={pegawai.map(p => ({ label: p.nama.toUpperCase(), value: p.id }))} 
+              onChange={v => setFormData({...formData, pegawaiId: v})} 
+            />
+          </div>
+          <Field label="Nama Lengkap Keluarga" value={formData.namaAnggota} onChange={v => setFormData({...formData, namaAnggota: v})} required />
+          <Field label="NIK Anggota" value={formData.nikAnggota} onChange={v => setFormData({...formData, nikAnggota: v})} required />
+          <SelectField label="Status Hubungan" value={formData.hubungan} options={["Suami", "Istri", "Anak"]} onChange={v => setFormData({...formData, hubungan: v})} />
+          <Field label="Tanggal Lahir / Nikah" type="date" value={formData.tglPerkawinan} onChange={v => setFormData({...formData, tglPerkawinan: v})} />
+          <button className="md:col-span-2 bg-rose-600 text-white py-5 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest hover:bg-slate-900 transition-all shadow-xl shadow-rose-500/20">Simpan Data Anggota</button>
+        </form>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        {keluarga.map(item => (
+          <div key={item.id} className="bg-white p-8 rounded-[2.5rem] border border-slate-100 flex items-start gap-6 hover:shadow-lg transition-all">
+             <div className="p-4 bg-rose-50 text-rose-500 rounded-3xl"><UsersRound size={24}/></div>
+             <div className="flex-1">
+                <h4 className="font-black text-slate-900 text-xs uppercase tracking-tight">{item.namaAnggota}</h4>
+                <p className="text-[10px] font-bold text-slate-400 mt-1 uppercase tracking-wider">{item.hubungan} • {item.kepalaKeluarga}</p>
+                <div className="mt-3 text-[9px] font-black text-rose-600 bg-rose-50/50 inline-block px-3 py-1 rounded-full border border-rose-100">NIK: {item.nikAnggota}</div>
+             </div>
+             {role === 'Admin' && <button onClick={() => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'keluarga', item.id))} className="text-slate-300 hover:text-rose-500 p-2"><Trash2 size={16}/></button>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// --- EXPORT MANAGER ---
+function ExportManager({ data }) {
+  return (
+    <div className="max-w-6xl mx-auto space-y-12 animate-in fade-in duration-700">
+      <div className="bg-gradient-to-br from-indigo-900 via-indigo-950 to-slate-950 p-16 rounded-[4rem] text-white shadow-2xl relative overflow-hidden border-b-8 border-b-indigo-500">
+        <div className="relative z-10">
+          <h2 className="text-4xl font-black tracking-tighter leading-none uppercase">Pusat Laporan</h2>
+          <p className="text-indigo-200 font-bold text-xs mt-4 max-w-md uppercase tracking-widest leading-loose opacity-70">Dokumen dioptimalkan untuk ukuran A4. Mendukung cetak kolektif dan kustomisasi per kategori.</p>
+        </div>
+        <FileDown size={180} className="absolute -bottom-8 -right-8 opacity-10 text-white rotate-12" />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <ExportCard title="Daftar Pegawai Kolektif" desc="Laporan rekapitulasi seluruh staf PKM Eimadake." icon={<Users/>} accent="indigo" />
+        <ExportCard title="Laporan Diklat & Pelatihan" desc="Dokumen riwayat peningkatan kompetensi profesi." icon={<GraduationCap/>} accent="amber" />
+        <ExportCard title="Data Hubungan Keluarga" desc="Rekapitulasi tanggungan keluarga untuk SDM." icon={<UsersRound/>} accent="rose" />
+        <ExportCard title="Rangkuman KGB Bulan Ini" desc="Daftar pengurusan gaji berkala sesuai jadwal." icon={<Calendar/>} accent="emerald" />
+        <ExportCard title="Verifikasi SIP/STR" desc="Laporan kelaikan praktik tenaga kesehatan." icon={<AlertCircle/>} accent="orange" />
+        
+        <div className="bg-indigo-600 p-10 rounded-[3rem] text-white shadow-2xl shadow-indigo-500/20 flex flex-col justify-between group cursor-pointer hover:bg-slate-900 transition-all transform hover:-translate-y-2">
+           <div>
+              <h3 className="font-black text-xl uppercase tracking-tight">Cetak Biodata</h3>
+              <p className="text-indigo-100/70 text-[10px] font-bold mt-2 uppercase tracking-widest">Pilih pegawai untuk cetak individu</p>
+           </div>
+           <div className="mt-10 flex justify-between items-center">
+              <div className="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center backdrop-blur-md">
+                <Printer size={32} />
+              </div>
+              <ChevronRight size={24} className="group-hover:translate-x-2 transition-transform" />
+           </div>
+        </div>
+      </div>
+
+      <div className="bg-white p-16 rounded-[4rem] border-4 border-dashed border-slate-100 text-center hover:border-indigo-200 transition-all group">
+        <div className="w-24 h-24 bg-slate-50 rounded-[2rem] flex items-center justify-center mx-auto mb-8 group-hover:bg-indigo-50 transition-all">
+           <FileDown size={40} className="text-slate-300 group-hover:text-indigo-400" />
+        </div>
+        <h4 className="text-xl font-black text-slate-900 uppercase tracking-tight">Sinkronisasi & Import Data</h4>
+        <p className="text-[10px] text-slate-400 font-black mt-3 max-w-xs mx-auto uppercase tracking-widest leading-loose">Unggah berkas CSV/XLSX untuk memperbarui basis data aplikasi secara massal.</p>
+        <button className="mt-10 bg-slate-900 text-white px-12 py-4 rounded-[1.5rem] font-black text-[10px] uppercase tracking-widest hover:bg-indigo-600 transition-all shadow-xl active:scale-95">Pilih Berkas Sistem</button>
+      </div>
+    </div>
+  );
+}
+
+// --- SHARED UI COMPONENTS ---
+
+function SidebarLink({ id, icon, label, active, set, color }) {
+  const isActive = active === id;
+  const colors = {
+    emerald: 'bg-emerald-600 text-white shadow-emerald-500/20',
+    violet: 'bg-violet-600 text-white shadow-violet-500/20',
+    amber: 'bg-amber-600 text-white shadow-amber-500/20',
+    rose: 'bg-rose-600 text-white shadow-rose-500/20',
+    indigo: 'bg-indigo-600 text-white shadow-indigo-500/20'
+  };
+  
+  return (
+    <button 
+      onClick={() => set(id)}
+      className={`w-full flex items-center gap-5 p-5 rounded-[1.5rem] transition-all duration-500 group ${
+        isActive 
+          ? `${colors[color]} shadow-xl translate-x-1` 
+          : 'text-slate-400 hover:text-slate-900 hover:bg-slate-50'
+      }`}
+    >
+      <div className={isActive ? 'text-white' : 'text-slate-300 group-hover:text-slate-600 transition-colors'}>{icon}</div>
+      <span className="text-[11px] font-black uppercase tracking-[0.15em]">{label}</span>
+      {isActive && <ChevronRight size={14} className="ml-auto" />}
+    </button>
+  );
+}
+
+function StatCard({ label, value, icon, gradient }) {
+  return (
+    <div className="bg-white p-10 rounded-[3rem] border border-slate-100 shadow-sm flex items-center gap-6 hover:shadow-xl transition-all duration-500">
+      <div className={`p-5 bg-gradient-to-tr ${gradient} text-white rounded-[1.8rem] shadow-lg`}>{icon}</div>
+      <div>
+        <p className="text-[9px] font-black uppercase text-slate-400 tracking-widest mb-1.5">{label}</p>
+        <p className="text-4xl font-black text-slate-900 tracking-tighter leading-none">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, value, onChange, type = "text", required = false, placeholder = "" }) {
+  return (
+    <div className="space-y-2">
+      <label className="text-[10px] font-black uppercase text-slate-400 ml-1 tracking-widest">{label} {required && "*"}</label>
+      <input 
+        type={type}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl focus:border-indigo-500 focus:bg-white outline-none text-xs font-bold text-slate-800 transition-all"
+        placeholder={placeholder}
+      />
+    </div>
+  );
+}
+
+function SelectField({ label, value, options, onChange }) {
+  return (
+    <div className="space-y-2">
+      <label className="text-[10px] font-black uppercase text-slate-400 ml-1 tracking-widest">{label}</label>
+      <select 
+        value={value} 
+        onChange={e => onChange(e.target.value)}
+        className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl focus:border-indigo-500 focus:bg-white outline-none text-xs font-bold text-slate-800 transition-all cursor-pointer"
+      >
+        <option value="">-- PILIH OPSI --</option>
+        {options.map(opt => (
+          <option key={typeof opt === 'string' ? opt : opt.value} value={typeof opt === 'string' ? opt : opt.value}>
+            {typeof opt === 'string' ? opt : opt.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function ExportCard({ title, desc, icon, accent }) {
+  const accents = {
+    indigo: 'text-indigo-600 bg-indigo-50 group-hover:bg-indigo-600',
+    amber: 'text-amber-600 bg-amber-50 group-hover:bg-amber-600',
+    rose: 'text-rose-600 bg-rose-50 group-hover:bg-rose-600',
+    emerald: 'text-emerald-600 bg-emerald-50 group-hover:bg-emerald-600',
+    orange: 'text-orange-600 bg-orange-50 group-hover:bg-orange-600'
+  };
+
+  return (
+    <div className="bg-white p-10 rounded-[3rem] border border-slate-100 shadow-sm group hover:border-indigo-500 transition-all cursor-pointer transform hover:-translate-y-1">
+      <div className={`p-4 ${accents[accent]} group-hover:text-white w-16 h-16 rounded-[1.5rem] flex items-center justify-center transition-all duration-500`}>
+        {icon}
+      </div>
+      <h3 className="mt-8 font-black text-slate-900 text-sm uppercase tracking-tight">{title}</h3>
+      <p className="text-[10px] text-slate-400 font-bold mt-2 leading-loose uppercase tracking-tighter opacity-70">{desc}</p>
+      <div className="mt-8 flex items-center gap-3 text-indigo-600 font-black text-[9px] uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-opacity">
+        Unduh Laporan <ChevronRight size={14}/>
+      </div>
+    </div>
+  );
+}
